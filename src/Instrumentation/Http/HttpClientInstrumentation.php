@@ -88,12 +88,34 @@ class HttpClientInstrumentation extends AbstractInstrumentation
     }
 
     /**
-     * GuzzleHttp\Client::send - used by the SaaS and services-connector modules, not by Magento core.
+     * GuzzleHttp\Client::send() and request() - used by the SaaS and services-connector modules, not by
+     * Magento core.
+     *
+     * Both are hooked because neither calls the other: send() is sendAsync()->wait() and request() is
+     * requestAsync()->wait(). The services connector (Live Search, Catalog Service, Product
+     * Recommendations) calls request() with a path relative to the client's base_uri.
      *
      * @return void
      */
     private static function instrumentGuzzleClient(): void
     {
+        self::hookOutboundCall(
+            Client::class,
+            'request',
+            static function (object $subject, array $params): array {
+                $method = is_string($params[0] ?? null) ? $params[0] : self::UNKNOWN_METHOD;
+
+                return [$method, self::guzzleUrl($subject, $params[1] ?? '')];
+            },
+            static function (object $subject, array $params): ?array {
+                $options = is_array($params[2] ?? null) ? $params[2] : [];
+                $headers = is_array($options['headers'] ?? null) ? $options['headers'] : [];
+                $options['headers'] = self::traceHeaders() + $headers;
+
+                return [$params[0] ?? self::UNKNOWN_METHOD, $params[1] ?? '', $options];
+            }
+        );
+
         self::hookOutboundCall(
             Client::class,
             'send',
@@ -122,6 +144,33 @@ class HttpClientInstrumentation extends AbstractInstrumentation
                 return [$request, $params[1] ?? []];
             }
         );
+    }
+
+    /**
+     * The absolute URL of a Guzzle request() call: the uri argument resolved against the client's base_uri.
+     *
+     * @param object $client
+     * @param mixed $uri
+     * @return string
+     */
+    private static function guzzleUrl(object $client, mixed $uri): string
+    {
+        $uri = is_string($uri) || $uri instanceof \Stringable ? (string)$uri : '';
+        if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $uri)) {
+            return $uri;
+        }
+
+        try {
+            $base = method_exists($client, 'getConfig') ? $client->getConfig('base_uri') : null;
+        } catch (Throwable $e) {
+            $base = null;
+        }
+        $base = is_string($base) || $base instanceof \Stringable ? (string)$base : '';
+        if ($base === '') {
+            return $uri;
+        }
+
+        return $uri === '' ? $base : rtrim($base, '/') . '/' . ltrim($uri, '/');
     }
 
     /**
