@@ -99,6 +99,7 @@ OTEL_PROPAGATORS=baggage,tracecontext
 ;OTEL_MAGENTO_FRONTEND_INSTRUMENTATION=true
 ;OTEL_MAGENTO_MISC_INSTRUMENTATION=true
 ;OTEL_MAGENTO_LOG_INSTRUMENTATION=true
+;OTEL_MAGENTO_ORPHAN_SPANS=true
 ```
 
 Web requests are only traced under `/rest/`, `/admin/`, `/backend/` and `/graphql` by default. Set
@@ -106,6 +107,11 @@ Web requests are only traced under `/rest/`, `/admin/`, `/backend/` and `/graphq
 `health_check.php` and `cron.php` stay excluded either way. `OTEL_MAGENTO_LOG_INSTRUMENTATION=true` turns
 on log and trace correlation (see [Request Totals and Logs](#-request-totals-and-logs)). All `OTEL_MAGENTO_*`
 flags are read from the environment or the `.ini`, like the settings above.
+
+Spans that would have no parent are not exported: cache, lock, SQL and other work that Magento does while it
+boots, before `Cli::doRun()` or `Bootstrap::run()` opens the root span (for example rebuilding the DI and plugin
+configuration after `cache:clean`), or after the root span ends. Without a parent each would show up as a
+trace of its own. Set `OTEL_MAGENTO_ORPHAN_SPANS=true` to keep them, e.g. to look at bootstrap time.
 
 ### 3. Verify the Extension
 

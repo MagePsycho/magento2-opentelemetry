@@ -13,6 +13,7 @@ namespace MagePsycho\OpenTelemetry\Instrumentation\Cli;
 use Magento\Framework\Console\Cli;
 use MagePsycho\OpenTelemetry\Instrumentation\AbstractInstrumentation;
 use MagePsycho\OpenTelemetry\Instrumentation\Util\RequestStats;
+use OpenTelemetry\Context\Context;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Throwable;
@@ -68,7 +69,8 @@ class CliInstrumentation extends AbstractInstrumentation
                     $lineno,
                 );
 
-                self::startSpanAndAttachToContext($builder);
+                // The root span: started under the current (empty) context on purpose.
+                self::startSpanAndAttachToContext($builder, Context::getCurrent());
             },
             static function (
                 Cli        $subject,

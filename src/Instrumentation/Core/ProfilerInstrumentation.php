@@ -69,6 +69,9 @@ class ProfilerInstrumentation extends AbstractInstrumentation
                 )->setAttribute('magento.profiler.tag', self::saferJsonEncode($profilerTags));
 
                 $parent = Context::getCurrent();
+                if (!self::canStartChildSpan($parent)) {
+                    return;
+                }
                 $span = $builder->setParent($parent)->startSpan();
                 $spanScope = $span->activate();
 
@@ -108,6 +111,9 @@ class ProfilerInstrumentation extends AbstractInstrumentation
                 )->setSpanKind(SpanKind::KIND_INTERNAL);
 
                 $parent = Context::getCurrent();
+                if (!self::canStartChildSpan($parent)) {
+                    return;
+                }
                 $span = $builder->setParent($parent)->startSpan();
                 $spanScope = $span->activate();
                 // We are using only pre-hooks so ending span here

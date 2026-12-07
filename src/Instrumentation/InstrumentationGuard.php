@@ -41,6 +41,12 @@ class InstrumentationGuard
     public const LOG_INSTRUMENTATION_FLAG = 'OTEL_MAGENTO_LOG_INSTRUMENTATION';
 
     /**
+     * Opt-in to keep spans that have no parent (Magento bootstrap before the root span starts, or
+     * shutdown after it ends), read from the environment or php.ini. Off: such spans are not exported.
+     */
+    public const ORPHAN_SPANS_FLAG = 'OTEL_MAGENTO_ORPHAN_SPANS';
+
+    /**
      * List of URLs that should be excluded from instrumentation
      */
     private const EXCLUDED_URLS = [

@@ -18,6 +18,7 @@ use MagePsycho\OpenTelemetry\Instrumentation\Util\RequestStats;
 use MagePsycho\OpenTelemetry\Instrumentation\Util\SpanLimiter;
 use OpenTelemetry\API\Common\Time\Clock;
 use OpenTelemetry\API\Trace\StatusCode;
+use OpenTelemetry\Context\Context;
 use stdClass;
 use Throwable;
 use function OpenTelemetry\Instrumentation\hook;
@@ -226,6 +227,10 @@ class LockInstrumentation extends AbstractInstrumentation
                 // The loader runs again after every sleep, so more than one load means it waited.
                 $waited = $load->loads > 1;
                 if (!$load->collected && !$waited && $exception === null) {
+                    return;
+                }
+
+                if (!self::canStartChildSpan(Context::getCurrent())) {
                     return;
                 }
 

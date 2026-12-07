@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace MagePsycho\OpenTelemetry\Instrumentation\Util\Traits;
 
+use MagePsycho\OpenTelemetry\Instrumentation\InstrumentationGuard;
 use OpenTelemetry\API\Instrumentation\CachedInstrumentation;
 use OpenTelemetry\API\Trace\Span;
 use OpenTelemetry\API\Trace\SpanBuilderInterface;
@@ -64,11 +65,42 @@ trait SpanBuilderTrait
         SpanBuilderInterface $builder,
         ?ContextInterface $parent = null
     ): SpanInterface {
-        $parent = $parent ?? Context::getCurrent();
+        if ($parent === null) {
+            $parent = Context::getCurrent();
+            if (!self::canStartChildSpan($parent)) {
+                /*
+                 * No root span yet (bootstrap before Cli::doRun() / Bootstrap::run(), or shutdown after it):
+                 * a span here would export as a trace of its own. Attach a non-recording span instead, so
+                 * the post hook's endSpan() still detaches the scope it expects and ends a no-op span.
+                 */
+                $span = Span::getInvalid();
+                Context::storage()->attach($span->storeInContext($parent));
+
+                return $span;
+            }
+        }
         $span = $builder->setParent($parent)->startSpan();
         Context::storage()->attach($span->storeInContext($parent));
 
         return $span;
+    }
+
+    /**
+     * Whether a span started under this context would have a parent.
+     *
+     * Spans started with an explicit parent (a root span, a unit of work) are not checked: only those that
+     * take the current context. Set OTEL_MAGENTO_ORPHAN_SPANS=true to keep parentless spans, e.g. to see
+     * what Magento does while it boots.
+     *
+     * @param ContextInterface $context
+     * @return bool
+     */
+    protected static function canStartChildSpan(ContextInterface $context): bool
+    {
+        static $keepOrphans = null;
+        $keepOrphans ??= InstrumentationGuard::isFlagEnabled(InstrumentationGuard::ORPHAN_SPANS_FLAG);
+
+        return $keepOrphans || Span::fromContext($context)->getContext()->isValid();
     }
 
     /**
